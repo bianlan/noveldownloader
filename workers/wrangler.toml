@@ -15,7 +15,7 @@ storage = "sqlite"
 # ========== KV（兜底） ==========
 [[kv_namespaces]]
 binding = "FANQIE_KV"
-id = "f985ea76f2e747b8bbbe4c50b59eb168"
+id = "fcceaf9299cf491baada7632d4addb68"
 
 [vars]
 FANQIE_ONLINE_READ = "1"
@@ -28,9 +28,10 @@ crons = ["* * * * *"]
 # FANQIE_PROXY_API = "https://your-proxy.example.com/api"
 
 # ========== 环境变量说明（建议用 wrangler secret put 或控制台设置） ==========
-# TG_BOT_TOKEN            必填  Telegram Bot Token
-# FANQIE_ADMIN_USERNAME   必填  管理员账号
-# FANQIE_ADMIN_PASSWORD   必填  管理员密码
+# API_KEY                 必填  全站访问密钥。未设置或为空时拒绝全部内容，不回退为公开访问
+# TG_BOT_TOKEN            选填  Telegram Bot Token
+# FANQIE_ADMIN_USERNAME   选填  管理员账号
+# FANQIE_ADMIN_PASSWORD   选填  管理员密码
 # FANQIE_ONLINE_READ      选填  1=启用在线阅读页 /read，0=禁用（默认 0）
 # FANQIE_COOKIE           选填  番茄登录 Cookie
 # FANQIE_PROXY_API        选填  代理 API 基址

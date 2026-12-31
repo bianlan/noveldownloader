@@ -82,6 +82,7 @@
     get FANQIE_ONLINE_READ() { return '1'; },
     get FANQIE_PROXY_API() { return (LS.getItem(PROXY_KEY) || '').trim(); },
     get FANQIE_COOKIE() { return (LS.getItem(COOKIE_KEY) || '').trim(); },
+    API_KEY: 'local-offline',
   };
   globalThis.__NW_ENV = env;
   var ctx = { waitUntil: function (fn) { try { if (fn && fn.catch) fn.catch(function () {}); } catch (e) {} } };
@@ -124,6 +125,9 @@
       }
       var request;
       try { request = new Request(target, useInit); } catch (e) { request = new Request(target, { method: (useInit && useInit.method) || 'GET' }); }
+      var headers = new Headers(request.headers);
+      headers.set('X-API-Key', env.API_KEY);
+      request = new Request(request, { headers: headers });
       return Promise.resolve().then(function () { return globalThis.__NW.fetch(request, env, ctx); });
     }
     return nativeFetch(input, init);

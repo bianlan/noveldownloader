@@ -4948,7 +4948,7 @@ const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Geck
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type, x-auth-token, x-admin-token",
+  "access-control-allow-headers": "content-type, x-auth-token, x-admin-token, x-api-key, authorization",
 };
 const json = (o, s = 200) =>
   new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-store", ...CORS } });
@@ -5464,33 +5464,6 @@ async function hContent(env, item_id) {
 
   return json({ code: 404, message: "chapter not found" }, 404);
 }
-
-// ---------- 分段下载 (规避 Workers 子请求上限) ----------
-async function hDownload(env, book_id, start, count) {
-  book_id = await parseBookId(book_id);
-  if (!book_id) return json({ code: 400, message: "book_id or book URL required" }, 400);
-  const dj = await (await hDirectory(env, book_id)).json();
-  if (dj.code !== 200) return json(dj, dj.code || 500);
-  const lists = dj?.data?.lists || [];
-  const s = Math.max(0, parseInt(start || "0", 10) || 0);
-  const n = Math.min(30, Math.max(1, parseInt(count || "20", 10) || 20));
-  const slice = lists.slice(s, s + n);
-  if (!slice.length) return json({ code: 416, message: "range out of bounds", total: lists.length }, 416);
-  const parts = [];
-  for (const it of slice) {
-    const cj = await (await hContent(env, String(it.item_id))).json();
-    const title = it.title || cj?.data?.title || it.item_id;
-    parts.push(`## ${title}\n\n${cj?.data?.content || "[获取失败]"}`);
-  }
-  return json({
-    code: 200,
-    book_id, book_name: dj.data.book_name || "",
-    total: lists.length, start: s, count: slice.length,
-    next: s + slice.length < lists.length ? s + slice.length : null,
-    text: parts.join("\n\n"),
-  });
-}
-
 
 // ---------- 整本导出（txt / html / epub，分批） ----------
 async function hExport(env, book_id, format, start, count) {
@@ -7701,6 +7674,40 @@ export class FanqieJob {
       await this.state.storage.put("cancelled", true);
       return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
     }
+    if (url.pathname === "/http-download" && request.method === "POST") {
+      const job = await request.json();
+      job.mode = "http";
+      job.chunks = [];
+      job.cursor = 0;
+      job.createdAt = Date.now();
+      await this.state.storage.deleteAll();
+      await this.state.storage.put("job", job);
+      await this.state.storage.put("cancelled", false);
+      await this.state.storage.setAlarm(Date.now() + 50);
+      return json({ ok: true });
+    }
+    if (url.pathname === "/http-download-status") {
+      const meta = await this.state.storage.get("http_meta");
+      if (meta && meta.done) return json({ ok: !meta.error, done: true, error: meta.error || "", failed: meta.failed || 0, total: meta.total || 0, book_name: meta.bookName || "" });
+      const job = await this.state.storage.get("job");
+      if (!job) return json({ ok: false, done: false, message: "download job missing" }, 404);
+      return json({ ok: true, done: false, cursor: job.cursor || 0, total: job.total || 0 });
+    }
+    if (url.pathname === "/http-download-result") {
+      const meta = await this.state.storage.get("http_meta");
+      if (!meta || !meta.done) return json({ ok: false, message: "download not finished" }, 409);
+      const parts = [];
+      const total = meta.chunkCount || 0;
+      for (let i = 0; i < total; i++) {
+        const piece = await this.state.storage.get("http_chunk:" + i);
+        parts.push(piece == null ? "" : String(piece));
+      }
+      return json({ ok: true, book_name: meta.bookName || "", text: parts.join("\n\n"), failed: meta.failed || 0, total: meta.total || 0 });
+    }
+    if (url.pathname === "/http-download-cleanup") {
+      await this.state.storage.deleteAll();
+      return json({ ok: true });
+    }
     const job = await request.json();
     job.chunks = job.chunks || [];
     await this.state.storage.put("job", job);
@@ -7716,6 +7723,25 @@ export class FanqieJob {
   }
 
   async finish(job, token) {
+    if (job && job.mode === "http") {
+      const chunks = job.chunks || [];
+      const failed = chunks.filter((c) => c && c.ok === false).length;
+      for (let i = 0; i < chunks.length; i++) {
+        await this.state.storage.put("http_chunk:" + i, (chunks[i] && chunks[i].text) || "");
+      }
+      await this.state.storage.put("http_meta", {
+        done: true,
+        bookName: job.bookName || "",
+        bookId: job.bookId || "",
+        total: job.total || chunks.length,
+        failed,
+        chunkCount: chunks.length,
+        finishedAt: Date.now(),
+      });
+      await this.state.storage.delete("job");
+      await this.state.storage.setAlarm(Date.now() + 10 * 60 * 1000);
+      return;
+    }
     let txt = job.chunks.map((c) => (c && c.text) || "").join("\n\n");
     const stillFailed = job.chunks.filter((c) => c && c.ok === false).length;
     const MAX_BYTES = 45 * 1024 * 1024;
@@ -7744,6 +7770,12 @@ export class FanqieJob {
   async alarm() {
     const job = await this.state.storage.get("job");
     if (!job) {
+      const httpMeta = await this.state.storage.get("http_meta");
+      if (httpMeta && httpMeta.done) {
+        if ((httpMeta.finishedAt || 0) + 10 * 60 * 1000 <= Date.now()) await this.state.storage.deleteAll();
+        else await this.state.storage.setAlarm((httpMeta.finishedAt || Date.now()) + 10 * 60 * 1000);
+        return;
+      }
       const securityExpiry = await this.state.storage.get('security_expiry');
       if (securityExpiry) {
         if (securityExpiry <= Date.now()) await this.state.storage.deleteAll();
@@ -7758,11 +7790,24 @@ export class FanqieJob {
       if (records.size > expired.length || records.size === 1000) await this.state.storage.setAlarm(now + 60000);
       return;
     }
-    const token = this.env?.TG_BOT_TOKEN;
+    const token = job.mode === "http" ? null : this.env?.TG_BOT_TOKEN;
     const cancelled = await this.state.storage.get("cancelled");
 
     // 取消：直接发当前结果
     if (cancelled) {
+      if (job.mode === "http") {
+        await this.state.storage.put("http_meta", {
+          done: true,
+          error: "cancelled",
+          bookName: job.bookName || "",
+          total: job.total || 0,
+          failed: job.total || 0,
+          chunkCount: 0,
+          finishedAt: Date.now(),
+        });
+        await this.state.storage.delete("job");
+        return;
+      }
       await this.finish(job, token);
       return;
     }
@@ -7942,16 +7987,408 @@ function hRead(request, env) {
 }
 
 
+
+// ========== API key gate, login UI, and public download ==========
+const API_KEY_COOKIE = "api_key";
+const AUTH_HTML_PATHS = new Set(["/", "/download", "/download/", "/read", "/read/", "/read/index.html", "/docs", "/docs/", "/login"]);
+
+function configuredApiKey(env) {
+  return String((env && env.API_KEY) || "").trim();
+}
+
+async function timingSafeKeyEqual(provided, expected) {
+  const enc = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(String(provided || ""))),
+    crypto.subtle.digest("SHA-256", enc.encode(String(expected || ""))),
+  ]);
+  if (crypto.subtle && typeof crypto.subtle.timingSafeEqual === "function") {
+    return crypto.subtle.timingSafeEqual(left, right);
+  }
+  const a = new Uint8Array(left), b = new Uint8Array(right);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length && i < b.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+function readCookie(request, name) {
+  const raw = request.headers.get("cookie") || "";
+  const parts = raw.split(";");
+  for (const part of parts) {
+    const idx = part.indexOf("=");
+    if (idx < 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) {
+      try { return decodeURIComponent(part.slice(idx + 1).trim()); }
+      catch (e) { return part.slice(idx + 1).trim(); }
+    }
+  }
+  return "";
+}
+
+function collectProvidedApiKeys(request, url) {
+  const keys = [];
+  const q1 = url.searchParams.get("api_key");
+  const q2 = url.searchParams.get("api-key");
+  if (q1) keys.push(q1);
+  if (q2) keys.push(q2);
+  const headerKey = request.headers.get("x-api-key");
+  if (headerKey) keys.push(headerKey);
+  const auth = request.headers.get("authorization") || "";
+  const bearer = auth.match(/^Bearer\s+(\S.*)$/i);
+  if (bearer) keys.push(bearer[1].trim());
+  const cookieKey = readCookie(request, API_KEY_COOKIE);
+  if (cookieKey) keys.push(cookieKey);
+  return keys;
+}
+
+async function apiKeyAuthState(request, env, url) {
+  const expected = configuredApiKey(env);
+  const provided = collectProvidedApiKeys(request, url);
+  if (!expected) return { ok: false, provided: provided.length > 0, configured: false };
+  for (const candidate of provided) {
+    if (await timingSafeKeyEqual(candidate, expected)) return { ok: true, provided: true, configured: true };
+  }
+  return { ok: false, provided: provided.length > 0, configured: true };
+}
+
+function unauthorizedJson() {
+  return json({ code: 401, message: "api key required" }, 401);
+}
+
+function wantsHtml(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const accept = String(request.headers.get("accept") || "");
+  return accept.includes("text/html");
+}
+
+function cookieSecureFlag(request) {
+  try { return new URL(request.url).protocol === "https:" ? "; Secure" : ""; }
+  catch (e) { return "; Secure"; }
+}
+
+function apiKeyCookieHeader(request, value, maxAge) {
+  return API_KEY_COOKIE + "=" + encodeURIComponent(value) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + maxAge + cookieSecureFlag(request);
+}
+
+function htmlResponse(body, status, extra) {
+  const headers = {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "x-robots-tag": "noindex, nofollow",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  };
+  if (extra) Object.assign(headers, extra);
+  return new Response(body, { status: status || 200, headers });
+}
+
+function keyPageHtml(errorText) {
+  const err = errorText ? `<p class="err">${escHtml(errorText)}</p>` : "";
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>需要 API Key</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#f6f3fb;color:#1d1b20}
+form{width:min(420px,92vw);background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+h1{margin:0 0 8px;font-size:22px}p{margin:0 0 16px;color:#49454f;line-height:1.5}
+label{display:block;margin-bottom:6px;font-size:14px}input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #79747e;border-radius:10px;font-size:16px}
+button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:10px;background:#6750a4;color:#fff;font-size:16px;cursor:pointer}
+.err{color:#b3261e}
+</style></head><body>
+<form method="post" action="/login">
+<h1>需要 API Key</h1>
+<p>此服务默认不公开。请输入 API Key 后继续。</p>
+${err}
+<label for="api_key">API Key</label>
+<input id="api_key" name="api_key" type="password" autocomplete="current-password" required>
+<button type="submit">进入</button>
+</form></body></html>`;
+}
+
+function downloadPageHtml() {
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小说下载</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f6f3fb;color:#1d1b20}
+main{max-width:640px;margin:40px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+nav{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}nav a{color:#6750a4}
+h1{margin:0 0 8px;font-size:22px}p{color:#49454f;line-height:1.5}
+label{display:block;margin:14px 0 6px;font-size:14px}input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #79747e;border-radius:10px;font-size:16px}
+button{margin-top:18px;padding:12px 18px;border:0;border-radius:10px;background:#6750a4;color:#fff;font-size:16px;cursor:pointer}
+</style></head><body><main>
+<nav><a href="/download">下载</a><a href="/read">在线阅读</a><a href="/docs">接口说明</a><a href="/logout">退出</a></nav>
+<h1>小说下载</h1>
+<p>粘贴番茄、七猫或刺猬猫的书籍链接。起始章节可留空，留空则从第 1 章下载到最后一章。</p>
+<form method="get" action="/api/download">
+<label for="url">小说链接</label>
+<input id="url" name="url" type="url" required placeholder="https://fanqienovel.com/page/...">
+<label for="start">起始章节（可选，从 1 开始）</label>
+<input id="start" name="start" type="number" min="1" step="1" placeholder="留空则下载全书">
+<button type="submit">下载 TXT</button>
+</form>
+</main></body></html>`;
+}
+
+function docsPageHtml() {
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>接口说明</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f6f3fb;color:#1d1b20}
+main{max-width:760px;margin:40px auto;background:#fff;border-radius:16px;padding:24px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+nav{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}nav a{color:#6750a4}
+code,pre{font-family:ui-monospace,monospace;background:#f3eef8;border-radius:8px}code{padding:1px 6px}pre{padding:12px;overflow:auto}
+h1{margin:0 0 8px}h2{margin-top:22px;font-size:18px}p,li{line-height:1.6;color:#1d1b20}
+</style></head><body><main>
+<nav><a href="/download">下载</a><a href="/read">在线阅读</a><a href="/docs">接口说明</a><a href="/logout">退出</a></nav>
+<h1>接口说明</h1>
+<p>所有页面和接口都需要 API Key。对外文档接口只有小说下载。</p>
+<h2>鉴权</h2>
+<ul>
+<li>Query：<code>api_key</code> 或 <code>api-key</code></li>
+<li>Header：<code>X-API-Key</code></li>
+<li>Header：<code>Authorization: Bearer &lt;key&gt;</code></li>
+<li>登录成功后的 HttpOnly Cookie</li>
+</ul>
+<h2>下载</h2>
+<pre>GET /api/download?url=&lt;小说链接&gt;&amp;start=&lt;可选起始章节&gt;</pre>
+<p><code>start</code> 从 1 开始。省略或留空则从第 1 章下载到末章。成功时返回 <code>text/plain</code> 附件。</p>
+<h2>页面</h2>
+<ul>
+<li><code>/download</code> 下载页</li>
+<li><code>/read</code> 在线阅读（含榜单）</li>
+<li><code>/docs</code> 本页</li>
+</ul>
+</main></body></html>`;
+}
+
+async function hLogin(request, env) {
+  if (request.method !== "POST") return unauthorizedJson();
+  const rl = await rateLimit(env, request, "api-key-login", 20, 300);
+  if (!rl.ok) return tooMany(rl.retry);
+  let key = "";
+  const ctype = String(request.headers.get("content-type") || "");
+  try {
+    if (ctype.includes("application/json")) {
+      const body = await readJsonBody(request, 8192);
+      if (body.err) return htmlResponse(keyPageHtml("请求无效"), 400);
+      key = String((body.body && (body.body.api_key || body.body["api-key"])) || "").trim();
+    } else {
+      const text = await request.text();
+      const params = new URLSearchParams(text);
+      key = String(params.get("api_key") || params.get("api-key") || "").trim();
+    }
+  } catch (e) {
+    return htmlResponse(keyPageHtml("请求无效"), 400);
+  }
+  const expected = configuredApiKey(env);
+  const ok = expected && key && await timingSafeKeyEqual(key, expected);
+  if (!ok) return htmlResponse(keyPageHtml("API Key 不正确"), 401);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: "/download",
+      "set-cookie": apiKeyCookieHeader(request, expected, 30 * 24 * 3600),
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function hLogout(request) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: "/",
+      "set-cookie": apiKeyCookieHeader(request, "", 0),
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function queryLimitFor(name) {
+  if (name === "url" || name === "book_url" || name === "api_key" || name === "api-key") return 2048;
+  return 200;
+}
+
+function extractNovelUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const m = s.match(/https?:\/\/[^\s"'<>）)]+/i);
+  const candidate = m ? m[0] : s;
+  try {
+    const u = new URL(candidate);
+    if (!/^https?:$/.test(u.protocol) || !isAllowedBookHost(u.hostname)) return "";
+    return u.href;
+  } catch (e) {
+    return "";
+  }
+}
+
+function safeDownloadName(bookName, bookId) {
+  const safe = String(bookName || bookId || "novel").replace(/[\u0000-\u001f\u007f]/g, "").replace(/[<>:"/\\|?*]/g, "_").trim().slice(0, 80) || String(bookId || "novel");
+  return safe + ".txt";
+}
+
+function txtAttachment(text, filename) {
+  const encoded = encodeURIComponent(filename);
+  const ascii = filename.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") || "novel.txt";
+  return new Response(text, {
+    status: 200,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      ...CORS,
+    },
+  });
+}
+
+async function fetchRangeInline(env, source, bookId, slice) {
+  const parts = [];
+  const batchSize = source === "qimao" || source === "ciweimao" ? 8 : 20;
+  for (let i = 0; i < slice.length; i += batchSize) {
+    const batch = slice.slice(i, i + batchSize);
+    const got = await fetchChaptersParallel(env, batch, source === "fanqie" ? 8 : 2, source, bookId);
+    for (const item of got) parts.push((item && item.text) || "");
+  }
+  return parts.join("\n\n");
+}
+
+async function fetchRangeViaDo(env, source, bookId, bookName, slice) {
+  const jobId = "http:" + crypto.randomUUID();
+  const stub = env.FANQIE_DO.get(env.FANQIE_DO.idFromName(jobId));
+  const startRes = await stub.fetch("https://do/http-download", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      mode: "http",
+      bookId,
+      bookName,
+      total: slice.length,
+      lists: slice,
+      cursor: 0,
+      chunks: [],
+      source,
+    }),
+  });
+  if (!startRes.ok) throw new Error("download queue unavailable");
+  const deadline = Date.now() + 8 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 1000));
+    const st = await (await stub.fetch("https://do/http-download-status")).json();
+    if (st && st.done) {
+      if (!st.ok) throw new Error(st.error || "download timed out before the full requested range completed");
+      const result = await (await stub.fetch("https://do/http-download-result")).json();
+      try { await stub.fetch("https://do/http-download-cleanup", { method: "POST" }); } catch (e) {}
+      if (!result || !result.ok) throw new Error("download result missing");
+      return String(result.text || "");
+    }
+    if (st && st.ok === false) throw new Error(st.message || "download job missing");
+  }
+  try { await stub.fetch("https://do/cancel"); } catch (e) {}
+  throw new Error("download timed out before the full requested range completed");
+}
+
+async function hDownload(env, request, url) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ code: 405, message: "method not allowed" }, 405);
+  }
+  const rawUrl = url.searchParams.get("url") || url.searchParams.get("book_url") || "";
+  if (!String(rawUrl).trim()) return json({ code: 400, message: "url required" }, 400);
+  const novelUrl = extractNovelUrl(rawUrl);
+  if (!novelUrl) return json({ code: 400, message: "invalid url" }, 400);
+
+  const startRaw = url.searchParams.get("start");
+  let start = 1;
+  if (startRaw != null && String(startRaw).trim() !== "") {
+    const trimmed = String(startRaw).trim();
+    if (!/^[0-9]+$/.test(trimmed)) return json({ code: 400, message: "invalid start" }, 400);
+    start = parseInt(trimmed, 10);
+    if (!Number.isFinite(start) || start < 1) return json({ code: 400, message: "invalid start" }, 400);
+  }
+
+  const source = sourceFromUrl(novelUrl);
+  const bookId = await parseBookId(novelUrl);
+  if (!bookId) return json({ code: 404, message: "book not found" }, 404);
+
+  let dirRes;
+  try { dirRes = await directoryFor(env, source, bookId); }
+  catch (e) { return json({ code: 502, message: "upstream failure" }, 502); }
+  let dj;
+  try { dj = await dirRes.json(); }
+  catch (e) { return json({ code: 502, message: "upstream failure" }, 502); }
+  if (!dj || dj.code === 404) return json({ code: 404, message: "book not found" }, 404);
+  if (dj.code === 400) return json({ code: 400, message: dj.message || "invalid url" }, 400);
+  if (dj.code !== 200) return json({ code: 502, message: "upstream failure" }, 502);
+
+  const lists = (dj.data && dj.data.lists) || [];
+  const bookName = (dj.data && dj.data.book_name) || bookId;
+  if (!lists.length) return json({ code: 404, message: "book not found" }, 404);
+  if (start > lists.length) return json({ code: 416, message: "start beyond last chapter", total: lists.length }, 416);
+
+  const slice = lists.slice(start - 1);
+  if (request.method === "HEAD") {
+    return new Response(null, {
+      status: 200,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "content-disposition": `attachment; filename="${safeDownloadName(bookName, bookId).replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") || "novel.txt"}"`,
+        "cache-control": "no-store",
+      },
+    });
+  }
+
+  try {
+    let text = "";
+    if (env && env.FANQIE_DO && slice.length > 12) {
+      text = await fetchRangeViaDo(env, source, bookId, bookName, slice);
+    } else {
+      text = await fetchRangeInline(env, source, bookId, slice);
+    }
+    if (!text) return json({ code: 502, message: "upstream failure" }, 502);
+    return txtAttachment(text, safeDownloadName(bookName, bookId));
+  } catch (e) {
+    const msg = String(e && e.message || e);
+    if (/timed out|resource limits|Too many subrequests|subrequest/i.test(msg)) {
+      return json({
+        code: 502,
+        message: "full download could not be completed in time; retry or use a later start chapter",
+      }, 502);
+    }
+    return json({ code: 502, message: "upstream failure" }, 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const u = new URL(request.url), p = u.pathname;
-    // 单个查询参数长度上限 200，防超长 URL 处理开销
-    for (const [k, v] of u.searchParams) {
-      if (v && v.length > 200) return json({ code: 400, message: "query parameter too long" }, 400);
-    }
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
-      if (p === "/") return json({ code: 200, ok: true });
+      if (p === "/login" && request.method === "POST") return hLogin(request, env);
+
+      const auth = await apiKeyAuthState(request, env, u);
+      if (!auth.ok) {
+        if (!auth.provided && (p === "/" || (wantsHtml(request) && AUTH_HTML_PATHS.has(p)))) {
+          return htmlResponse(keyPageHtml(""), request.method === "HEAD" ? 200 : 200);
+        }
+        return unauthorizedJson();
+      }
+
+      for (const [k, v] of u.searchParams) {
+        if (v && v.length > queryLimitFor(k)) return json({ code: 400, message: "query parameter too long" }, 400);
+      }
+      if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+
+      if (p === "/logout") return hLogout(request);
+      if (p === "/") return Response.redirect(new URL("/download", u.origin).href, 302);
+      if (p === "/download" || p === "/download/") {
+        if (request.method !== "GET" && request.method !== "HEAD") return json({ code: 405, message: "method not allowed" }, 405);
+        return htmlResponse(request.method === "HEAD" ? "" : downloadPageHtml());
+      }
+      if (p === "/docs" || p === "/docs/") {
+        if (request.method !== "GET" && request.method !== "HEAD") return json({ code: 405, message: "method not allowed" }, 405);
+        return htmlResponse(request.method === "HEAD" ? "" : docsPageHtml());
+      }
+      if (p === "/login") return Response.redirect(new URL("/download", u.origin).href, 302);
+
       // 读接口统一限流（每 IP 每分钟 60 次），防匿名批量抓取耗尽额度
       if (p === "/api/search" || p === "/api/detail" || p === "/api/directory" || p === "/api/content" || p === "/api/update" || p === "/api/rank" || p === "/api/qimao/search" || p === "/api/qimao/directory" || p === "/api/qimao/content" || p === "/api/ciweimao/search" || p === "/api/ciweimao/directory" || p === "/api/ciweimao/content") {
         const rlRead = await rateLimit(env, request, "read", 60, 60);
@@ -7965,7 +8402,7 @@ export default {
         const rl = await rateLimit(env, request, "heavy", 6, 60);
         if (!rl.ok) return tooMany(rl.retry);
       }
-            if (p === "/api/download") return hDownload(env, u.searchParams.get("book_id") || "", u.searchParams.get("start"), u.searchParams.get("count"));
+            if (p === "/api/download") return hDownload(env, request, u);
       if (p === "/api/export") return hExport(env, u.searchParams.get("book_id") || "", u.searchParams.get("format"), u.searchParams.get("start"), u.searchParams.get("count"));
       if (p === "/api/update") return hUpdateCheck(env, u.searchParams.get("book_id") || "");
       if (p === "/api/export/zip") return hExportZip(env, u.searchParams.get("book_id") || "", u.searchParams.get("format"), u.searchParams.get("start"), u.searchParams.get("count"));

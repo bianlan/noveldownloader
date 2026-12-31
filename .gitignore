@@ -1,4 +1,6 @@
 .env
+.dev.vars
+workers/.dev.vars
 *.log
 *.py[cod]
 __pycache__/
