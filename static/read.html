@@ -125,7 +125,7 @@ html.glass-ui{--material-surface:var(--glass-surface);--material-control:var(--g
   html.glass-ui .mdc-top-app-bar,html.glass-ui .mdc-navigation-bar,html.glass-ui .mdc-card,html.glass-ui .modal-sheet,html.glass-ui .loading{
     background:var(--material-surface);color:var(--md-sys-color-on-surface);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:blur(24px) saturate(1.35);backdrop-filter:blur(24px) saturate(1.35);
   }
-  html.glass-ui .mdc-search-bar,html.glass-ui .mdc-button,html.glass-ui .mdc-icon-button,html.glass-ui .mdc-fab,html.glass-ui .mdc-navigation-item .nav-icon,html.glass-ui .modal-sheet input:not([type="checkbox"]),html.glass-ui .modal-sheet select{
+  html.glass-ui .mdc-search-bar,html.glass-ui .mdc-button,html.glass-ui .mdc-icon-button,html.glass-ui .mdc-fab,html.glass-ui .mdc-navigation-item .nav-icon,html.glass-ui .rank-chip,html.glass-ui .modal-sheet input:not([type="checkbox"]),html.glass-ui .modal-sheet select{
     background:var(--material-control);color:var(--md-sys-color-on-surface);border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-edge),0 2px 8px rgba(0,0,0,.06);-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2);
   }
   html.glass-ui .mdc-button:not(.text):not(.tonal){color:var(--md-sys-color-primary);border-color:var(--md-sys-color-primary)}
@@ -135,7 +135,7 @@ html.glass-ui{--material-surface:var(--glass-surface);--material-control:var(--g
 }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
   html.glass-ui{--material-surface:var(--md-sys-color-surface);--material-control:var(--md-sys-color-surface-variant)}
-  html.glass-ui .mdc-top-app-bar,html.glass-ui .mdc-navigation-bar,html.glass-ui .mdc-card,html.glass-ui .modal-sheet,html.glass-ui .loading,html.glass-ui .mdc-search-bar,html.glass-ui .mdc-button,html.glass-ui .mdc-icon-button,html.glass-ui .mdc-fab,html.glass-ui .mdc-navigation-item .nav-icon,html.glass-ui .modal-sheet input,html.glass-ui .modal-sheet select{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-color:var(--md-sys-color-outline)}
+  html.glass-ui .mdc-top-app-bar,html.glass-ui .mdc-navigation-bar,html.glass-ui .mdc-card,html.glass-ui .modal-sheet,html.glass-ui .loading,html.glass-ui .mdc-search-bar,html.glass-ui .mdc-button,html.glass-ui .mdc-icon-button,html.glass-ui .mdc-fab,html.glass-ui .mdc-navigation-item .nav-icon,html.glass-ui .rank-chip,html.glass-ui .modal-sheet input,html.glass-ui .modal-sheet select{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-color:var(--md-sys-color-outline)}
 }
 @media (forced-colors:active){html.glass-ui .mdc-button,html.glass-ui .mdc-icon-button,html.glass-ui .modal-sheet{forced-color-adjust:auto}}
 @media(max-width:359px){.mdc-top-app-bar{gap:2px}.mdc-top-app-bar .title{font-size:15px}.mdc-top-app-bar .mdc-icon-button{width:40px}.mdc-button{padding-right:10px;padding-left:10px}}
@@ -159,6 +159,17 @@ html.reader-paged .read-nav{flex:none;margin:6px 0 10px}
 .loading{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.72);color:#fff;padding:12px 20px;border-radius:12px;font-size:14px;display:none;z-index:30}
 .loading.on{display:block}
 .skeleton{background:var(--md-sys-color-surface-variant);border-radius:8px;height:16px;margin:12px 0}
+.rank-toolbar{padding:12px 16px 4px}
+.rank-source-row,.rank-chip-row{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch}
+.rank-source-row .mdc-button{flex:1;min-width:88px}
+.rank-chip{flex:none;border:1px solid var(--md-sys-color-outline-variant);background:var(--md-sys-color-surface);color:var(--md-sys-color-on-surface);border-radius:18px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.rank-chip.active{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-color:transparent;font-weight:600}
+.rank-chip:focus-visible{outline:3px solid var(--md-sys-color-primary);outline-offset:2px}
+.rank-num{width:28px;flex:none;text-align:center;font-size:15px;font-weight:700;color:var(--md-sys-color-primary);padding-top:4px}
+.rank-num.top{color:var(--md-sys-color-error)}
+.rank-meta{font-size:12px;color:var(--md-sys-color-on-surface-variant);margin-top:4px}
+.rank-pager{display:flex;gap:10px;padding:12px 16px 8px}
+.rank-pager .mdc-button{flex:1}
 @media(min-width:600px){main{max-width:840px}}
 </style>
 </head>
@@ -175,6 +186,7 @@ html.reader-paged .read-nav{flex:none;margin:6px 0 10px}
 <div class="loading" id="loading">加载中…</div>
 <nav class="mdc-navigation-bar" id="nav">
   <button type="button" class="mdc-navigation-item active" data-view="home" aria-current="page"><span class="nav-icon" data-icon="house"></span><span>首页</span></button>
+  <button type="button" class="mdc-navigation-item" data-view="rank"><span class="nav-icon" data-icon="trophy"></span><span>榜单</span></button>
   <button type="button" class="mdc-navigation-item" data-view="search"><span class="nav-icon" data-icon="search"></span><span>搜索</span></button>
 </nav>
 <div id="appearancePanel" class="modal-scrim" style="display:none">
@@ -288,6 +300,7 @@ html.reader-paged .read-nav{flex:none;margin:6px 0 10px}
     'arrow-right':'<path d="M5 12h14m-7-7 7 7-7 7"/>',
     'search':'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     'house':'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    'trophy':'<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
     'user-round':'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
     'settings-2':'<path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
     'volume-2':'<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728"/>',
@@ -914,7 +927,7 @@ if (ttsBtn) ttsBtn.onclick = function(){
     }
     getChapter(0);
   }
-  function setNav(view){ var items = document.querySelectorAll('.mdc-navigation-item'); for(var i=0;i<items.length;i++){ items[i].className = items[i].getAttribute('data-view')===view ? 'mdc-navigation-item active' : 'mdc-navigation-item'; } }
+  function setNav(view){ var items = document.querySelectorAll('.mdc-navigation-item'); for(var i=0;i<items.length;i++){ var on = items[i].getAttribute('data-view')===view; items[i].className = on ? 'mdc-navigation-item active' : 'mdc-navigation-item'; if (on) items[i].setAttribute('aria-current','page'); else items[i].removeAttribute('aria-current'); } }
 
   function go(book, item){
     if (activeBookDownload) activeBookDownload.cancelled = true;
@@ -977,6 +990,129 @@ if (ttsBtn) ttsBtn.onclick = function(){
     document.getElementById('sgo').onclick = doSearch;
     input.addEventListener('keydown', function(e){ if (e.key === 'Enter') doSearch(); });
     if (searchCache) renderResults(searchCache);
+  }
+
+  var rankState = { list: '', gender: '1', category: '', period: '', page: 1 };
+  var rankCache = null;
+  function rankQuery(){
+    var qs = ['source=' + encodeURIComponent(src || 'fanqie')];
+    if (rankState.list) qs.push('list=' + encodeURIComponent(rankState.list));
+    if (rankState.gender) qs.push('gender=' + encodeURIComponent(rankState.gender));
+    if (rankState.category) qs.push('category=' + encodeURIComponent(rankState.category));
+    if (rankState.period) qs.push('period=' + encodeURIComponent(rankState.period));
+    qs.push('page=' + encodeURIComponent(String(rankState.page || 1)));
+    return '/api/rank?' + qs.join('&');
+  }
+  function rankChipRow(items, current, attr){
+    if (!items || !items.length) return '';
+    var html = '<div class="rank-chip-row" role="tablist">';
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      var id = String(it.id || '');
+      html += '<button type="button" class="rank-chip' + (id === String(current || '') ? ' active' : '') + '" data-' + attr + '="' + esc(id) + '">' + esc(it.name || id) + '</button>';
+    }
+    return html + '</div>';
+  }
+  function bindRankChips(attr, key){
+    var nodes = app.querySelectorAll('[data-' + attr + ']');
+    for (var i = 0; i < nodes.length; i++) nodes[i].onclick = function(){
+      rankState[key] = this.getAttribute('data-' + attr) || '';
+      rankState.page = 1;
+      if (key === 'gender') rankState.category = '';
+      if (key === 'list') { rankState.category = ''; }
+      renderRank();
+    };
+  }
+  function renderRankBooks(data){
+    var books = (data && data.books) || [];
+    if (!books.length) return '<div class="tip">暂无榜单数据</div>';
+    var html = '<ul class="book-list">';
+    for (var i = 0; i < books.length; i++) {
+      var b = books[i] || {};
+      var bid = b.book_id || '';
+      var name = b.book_name || (bid ? ('书籍 ' + bid) : '未知');
+      var cover = b.cover || '';
+      var rankNo = b.rank || (i + 1);
+      html += '<li class="book-item" data-id="' + esc(bid) + '" data-source="' + esc(b.source || src) + '">';
+      html += '<div class="rank-num' + (rankNo <= 3 ? ' top' : '') + '">' + esc(rankNo) + '</div>';
+      html += '<div class="book-cover">' + (cover ? '<img src="' + esc(cover) + '" alt="">' : esc((name || '').slice(0,1))) + '</div>';
+      html += '<div class="book-info"><div class="book-title">' + esc(name) + '</div>';
+      if (b.author) html += '<div class="book-author">' + esc(b.author) + '</div>';
+      if (b.abstract) html += '<div class="book-abstract">' + esc(String(b.abstract).slice(0, 80)) + '</div>';
+      var meta = [];
+      if (b.category) meta.push(b.category);
+      if (b.status) meta.push(b.status);
+      if (b.score) meta.push(b.score);
+      if (meta.length) html += '<div class="rank-meta">' + esc(meta.join(' · ')) + '</div>';
+      html += '</div></li>';
+    }
+    html += '</ul>';
+    html += '<div class="rank-pager">';
+    html += '<button class="mdc-button tonal" id="rankPrev" type="button"' + ((data.page || 1) <= 1 ? ' disabled' : '') + '>上一页</button>';
+    html += '<button class="mdc-button" id="rankNext" type="button"' + (data.has_more ? '' : ' disabled') + '>下一页</button>';
+    html += '</div>';
+    return html;
+  }
+  function renderRank(){
+    setTitle('榜单 · ' + (SOURCES[src]||SOURCES.fanqie).name); setNav('rank');
+    app.innerHTML = '<div class="rank-toolbar">' +
+      '<div class="rank-source-row">' +
+      '<button class="mdc-button' + (src==='fanqie'?'':' text') + '" id="rankSrcFanqie" type="button">番茄小说</button>' +
+      '<button class="mdc-button' + (src==='qimao'?'':' text') + '" id="rankSrcQimao" type="button">七猫中文网</button>' +
+      '<button class="mdc-button' + (src==='ciweimao'?'':' text') + '" id="rankSrcCiweimao" type="button">刺猬猫</button>' +
+      '</div><div id="rankBody"><div class="tip">加载榜单…</div></div></div>';
+    var switchSrc = function(next){
+      if (src === next) return;
+      src = next;
+      rankState = { list: '', gender: '1', category: '', period: '', page: 1 };
+      rankCache = null;
+      renderRank();
+    };
+    document.getElementById('rankSrcFanqie').onclick = function(){ switchSrc('fanqie'); };
+    document.getElementById('rankSrcQimao').onclick = function(){ switchSrc('qimao'); };
+    document.getElementById('rankSrcCiweimao').onclick = function(){ switchSrc('ciweimao'); };
+    show(true);
+    api(rankQuery()).then(function(r){
+      show(false);
+      rankCache = r;
+      var data = (r && r.data) || {};
+      rankState.list = data.list || rankState.list;
+      rankState.gender = data.gender || rankState.gender;
+      rankState.category = data.category || '';
+      rankState.period = data.period || rankState.period;
+      rankState.page = data.page || 1;
+      var body = document.getElementById('rankBody');
+      if (!body) return;
+      var html = '';
+      html += rankChipRow(data.genders, rankState.gender, 'gender');
+      html += rankChipRow(data.lists, rankState.list, 'list');
+      html += rankChipRow(data.periods, rankState.period, 'period');
+      var selectedList = null;
+      var lists = data.lists || [];
+      for (var i = 0; i < lists.length; i++) if (String(lists[i].id) === String(rankState.list)) selectedList = lists[i];
+      if (!selectedList || selectedList.category !== false) html += rankChipRow(data.categories, rankState.category, 'category');
+      html += renderRankBooks(data);
+      body.innerHTML = html;
+      bindRankChips('gender', 'gender');
+      bindRankChips('list', 'list');
+      bindRankChips('period', 'period');
+      bindRankChips('category', 'category');
+      var items = body.querySelectorAll('.book-item');
+      for (var k = 0; k < items.length; k++) items[k].onclick = function(){
+        var id = this.getAttribute('data-id');
+        var bookSrc = this.getAttribute('data-source') || src;
+        if (bookSrc === 'qimao' || bookSrc === 'ciweimao' || bookSrc === 'fanqie') src = bookSrc;
+        if (id) go(id, '');
+      };
+      var prev = document.getElementById('rankPrev');
+      var next = document.getElementById('rankNext');
+      if (prev) prev.onclick = function(){ if (rankState.page > 1) { rankState.page -= 1; renderRank(); } };
+      if (next) next.onclick = function(){ if (data.has_more) { rankState.page += 1; renderRank(); } };
+    }).catch(function(e){
+      show(false);
+      var body = document.getElementById('rankBody');
+      if (body) body.innerHTML = '<div class="tip">榜单加载失败：' + esc(e && e.message ? e.message : e) + '</div>';
+    });
   }
 
   function renderResults(r){
@@ -1240,6 +1376,7 @@ html += '</div>';
     navItems[ni].onclick = function(){
       var v = this.getAttribute('data-view');
       if (v === 'search') { go('', ''); renderSearch(); }
+      else if (v === 'rank') { go('', ''); renderRank(); }
       else { go('', ''); renderHome(); }
     };
   }

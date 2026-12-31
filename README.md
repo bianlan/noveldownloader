@@ -17,7 +17,7 @@
 ## 功能
 
 ### 📖 在线阅读（MD3）
-- Material Design 3 界面：搜索、详情、目录、正文、上下章
+- Material Design 3 界面：搜索、榜单、详情、目录、正文、上下章
 - **上下滚动 / 左右翻页**两种阅读方式，支持按钮、左右滑动与方向键翻页，章末可继续进入下一章
 - **外观面板**：明暗主题、浏览器强调色、自选主题色的 Material 动态配色、玻璃材质
 - 字号调节、阅读进度与阅读方式持久化在本浏览器
@@ -65,6 +65,7 @@
 | `GET /api/content?item_id=` | 番茄单章正文（代理 → 网页 → APP 三级兜底） | 公开 |
 | `GET /api/qimao/search\|directory\|content` | 七猫搜索 / 目录 / 正文 | 公开 |
 | `GET /api/ciweimao/search\|directory\|content` | 刺猬猫搜索 / 目录 / 正文 | 公开 |
+| `GET /api/rank?source=&list=&gender=&category=&period=&page=` | 番茄 / 七猫 / 刺猬猫公开榜单 | 公开 |
 | `GET /api/download?book_id=&start=&count=` | 分段下载纯文本 | 公开 |
 | `GET /api/export?book_id=&format=&start=&count=` | 导出 txt / html / epub | 公开 |
 | `GET /api/export/zip?book_id=&format=&start=&count=` | 分批打包 zip | 公开 |
