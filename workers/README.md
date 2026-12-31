@@ -19,7 +19,7 @@
 - **书名搜索**：支持按书名搜索（需配置代理 API）
 - 书籍详情、章节目录、正文阅读
 - 浅色/深色主题切换、字号调节（localStorage 持久化）
-- 底部导航（首页 / 搜索）、书籍卡片列表
+- 底部导航（首页 / 榜单 / 搜索）、书籍卡片列表
 - 入口：`/read`（需 `FANQIE_ONLINE_READ=1` 启用）
 
 ### 🔍 核心 API
@@ -30,6 +30,7 @@
 | `GET /api/detail?book_id=` | 书籍详情 |
 | `GET /api/directory?book_id=` | 章节目录 |
 | `GET /api/content?item_id=` | 单章正文（代理 → 网页 → APP 三级兜底） |
+| `GET /api/rank?source=&list=&gender=&category=&period=&page=` | 公开榜单（番茄 / 七猫 / 刺猬猫） |
 | `GET /api/download?book_id=&start=&count=` | 分段下载纯文本 |
 | `GET /api/export?book_id=&format=&start=&count=` | 导出 txt / html / epub |
 | `GET /api/export/zip?book_id=&format=&start=&count=` | 分批打包 zip |
