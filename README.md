@@ -17,7 +17,7 @@
 ## 功能
 
 ### 📖 在线阅读（MD3）
-- Material Design 3 界面：搜索、详情、目录、正文、上下章
+- Material Design 3 界面：搜索、榜单、详情、目录、正文、上下章
 - **上下滚动 / 左右翻页**两种阅读方式，支持按钮、左右滑动与方向键翻页，章末可继续进入下一章
 - **外观面板**：明暗主题、浏览器强调色、自选主题色的 Material 动态配色、玻璃材质
 - 字号调节、阅读进度与阅读方式持久化在本浏览器
@@ -55,25 +55,16 @@
 
 ## API 端点
 
+默认所有页面和接口都需要 Worker 密钥 `API_KEY`。对外文档只提供小说下载接口，详见 [API.md](API.md)。
+
 | 路径 | 功能 | 认证 |
 |---|---|---|
-| `GET /` | 首页：服务状态与端点清单 | 公开 |
-| `GET /read` | MD3 在线阅读页 | 公开 |
-| `GET /api/search?key=` | 番茄书名搜索（代理优先） | 公开 |
-| `GET /api/detail?book_id=` | 番茄书籍详情 | 公开 |
-| `GET /api/directory?book_id=` | 番茄章节目录 | 公开 |
-| `GET /api/content?item_id=` | 番茄单章正文（代理 → 网页 → APP 三级兜底） | 公开 |
-| `GET /api/qimao/search\|directory\|content` | 七猫搜索 / 目录 / 正文 | 公开 |
-| `GET /api/ciweimao/search\|directory\|content` | 刺猬猫搜索 / 目录 / 正文 | 公开 |
-| `GET /api/download?book_id=&start=&count=` | 分段下载纯文本 | 公开 |
-| `GET /api/export?book_id=&format=&start=&count=` | 导出 txt / html / epub | 公开 |
-| `GET /api/export/zip?book_id=&format=&start=&count=` | 分批打包 zip | 公开 |
-| `GET /api/update?book_id=` | 更新检查（对比 KV 记录） | 公开 |
-| `POST /api/auth` | 网页登录（账号 + 密码，返回 token） | 公开 |
-| `GET/POST/DELETE /api/history` | 阅读历史（`x-auth-token` 请求头） | 账号 |
-| `GET/POST/DELETE /api/shelf` | 我的书架（`x-auth-token` 请求头） | 账号 |
-| `GET /tg/setup` | 注册 Telegram Webhook | 管理员 |
-| `POST /tg/webhook` | Telegram 回调（校验 `secret_token`） | 签名 |
+| `GET /` | 未登录时仅显示 API Key 输入页 | API Key |
+| `GET /download` | 下载页 | API Key |
+| `GET /read` | MD3 在线阅读页 | API Key |
+| `GET /docs` | 简要接口说明 | API Key |
+| `GET /api/download?url=&start=&end=` | 按链接下载 TXT；省略 `start` 则从第 1 章开始，省略 `end` 则下载到最后一章 | API Key |
+| 其他 `/api/*` | 阅读页内部接口，不对外部文档开放 | API Key |
 
 ## 部署
 
@@ -91,9 +82,7 @@ wrangler login
 wrangler kv namespace create FANQIE_KV
 
 # 4. 配置 Secrets（必填）
-wrangler secret put TG_BOT_TOKEN
-wrangler secret put FANQIE_ADMIN_USERNAME
-wrangler secret put FANQIE_ADMIN_PASSWORD
+wrangler secret put API_KEY
 
 # 5. 部署
 wrangler deploy
@@ -103,9 +92,10 @@ wrangler deploy
 
 | 变量 | 必填 | 说明 |
 |---|---|---|
-| `TG_BOT_TOKEN` | ✅ | Telegram Bot Token |
-| `FANQIE_ADMIN_USERNAME` | ✅ | 管理员账号 |
-| `FANQIE_ADMIN_PASSWORD` | ✅ | 管理员密码 |
+| `API_KEY` | ✅ | 全站访问密钥。未设置或为空时拒绝全部内容 |
+| `TG_BOT_TOKEN` | ❌ | Telegram Bot Token |
+| `FANQIE_ADMIN_USERNAME` | ❌ | 管理员账号 |
+| `FANQIE_ADMIN_PASSWORD` | ❌ | 管理员密码 |
 | `FANQIE_ONLINE_READ` | ❌ | `1` 启用在线阅读页 `/read`，默认 `0` |
 | `FANQIE_COOKIE` | ❌ | 番茄登录 Cookie（解锁完整章节） |
 | `FANQIE_PROXY_API` | ❌ | 搜索 / 抓取代理 API 基址 |
@@ -116,6 +106,7 @@ wrangler deploy
 
 ## 安全说明
 
+- 全站默认关闭公开访问。`API_KEY` 仅经 `wrangler secret` 注入；未配置时拒绝全部内容。
 - 管理员凭据仅经 `wrangler secret` 注入，不落库、不写进代码。
 - `/tg/webhook` 校验 Telegram 的 `secret_token`，不匹配直接 403（配置了 `TG_WEBHOOK_SECRET` 时）。
 - 登录失败按规范化账号 + IP 限流，多余尝试会被锁定；认证限流器不可用时拒绝认证。

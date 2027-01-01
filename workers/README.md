@@ -19,18 +19,15 @@
 - **书名搜索**：支持按书名搜索（需配置代理 API）
 - 书籍详情、章节目录、正文阅读
 - 浅色/深色主题切换、字号调节（localStorage 持久化）
-- 底部导航（首页 / 搜索）、书籍卡片列表
+- 底部导航（首页 / 榜单 / 搜索）、书籍卡片列表
 - 入口：`/read`（需 `FANQIE_ONLINE_READ=1` 启用）
 
 ### 🔍 核心 API
 | 端点 | 说明 |
 |---|---|
-| `GET /` | 首页：端点列表 + 状态 |
-| `GET /api/search?key=` | 搜索小说（代理优先，key 为书籍 ID 时兜底） |
-| `GET /api/detail?book_id=` | 书籍详情 |
-| `GET /api/directory?book_id=` | 章节目录 |
-| `GET /api/content?item_id=` | 单章正文（代理 → 网页 → APP 三级兜底） |
-| `GET /api/download?book_id=&start=&count=` | 分段下载纯文本 |
+| `GET /` | 未登录时仅显示 API Key 输入页 |
+| `GET /download` | 下载页（需 API Key） |
+| `GET /api/download?url=&start=&end=` | 按小说链接下载 TXT；省略 `start` 则从第 1 章开始，省略 `end` 则下载到末章 |
 | `GET /api/export?book_id=&format=&start=&count=` | 导出 txt / html / epub |
 | `GET /api/export/zip?book_id=&format=&start=&count=` | 分批打包 zip |
 | `GET /api/update?book_id=` | 更新检查（对比 KV 记录） |
@@ -95,6 +92,9 @@ wrangler kv namespace create FANQIE_KV
 ### 5. 设置环境变量（Secrets）
 ```bash
 # 必填
+wrangler secret put API_KEY                 # 全站访问密钥
+
+# 可选
 wrangler secret put TG_BOT_TOKEN            # Telegram Bot Token
 wrangler secret put FANQIE_ADMIN_USERNAME   # 管理员账号
 wrangler secret put FANQIE_ADMIN_PASSWORD   # 管理员密码
@@ -141,9 +141,10 @@ curl -X POST "https://api.telegram.org/bot<TOKEN>/setWebhook" \
 
 | 变量 | 必填 | 说明 |
 |---|---|---|
-| `TG_BOT_TOKEN` | ✅ | Telegram Bot Token |
-| `FANQIE_ADMIN_USERNAME` | ✅ | 管理员账号 |
-| `FANQIE_ADMIN_PASSWORD` | ✅ | 管理员密码 |
+| `API_KEY` | ✅ | 全站访问密钥。未设置或为空时拒绝全部内容 |
+| `TG_BOT_TOKEN` | ❌ | Telegram Bot Token |
+| `FANQIE_ADMIN_USERNAME` | ❌ | 管理员账号 |
+| `FANQIE_ADMIN_PASSWORD` | ❌ | 管理员密码 |
 | `FANQIE_ONLINE_READ` | ❌ | `1` 启用在线阅读，`0` 禁用，默认 `0` |
 | `FANQIE_COOKIE` | ❌ | 番茄登录 Cookie（网页抓取用） |
 | `FANQIE_PROXY_API` | ❌ | 代理 API 基址（搜索/内容抓取） |
