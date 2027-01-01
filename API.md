@@ -42,7 +42,8 @@ Base URL: `https://txt.qingyi01.org`
 |---|---|---|
 | `api_key` | 是 | 也可改用上文其他鉴权方式 |
 | `url` | 是 | 小说页面链接。支持番茄、七猫、刺猬猫。也接受别名 `book_url` |
-| `start` | 否 | 起始章节，从 1 开始。省略或留空表示从第 1 章下载到最后一章 |
+| `start` | 否 | 起始章节，从 1 开始。省略或留空默认为 1 |
+| `end` | 否 | 结束章节，从 1 开始，含本章。省略或留空表示下载到最后一章 |
 
 成功响应：
 
@@ -50,6 +51,7 @@ Base URL: `https://txt.qingyi01.org`
 - `Content-Type: text/plain; charset=utf-8`
 - `Content-Disposition: attachment`，文件名来自书名
 - 正文为小说文本，包含章节标题
+- 只返回 `start` 到 `end`（含两端）的章节
 
 示例：
 
@@ -61,6 +63,11 @@ curl -L "https://txt.qingyi01.org/api/download?api_key=$API_KEY&url=https://fanq
 curl -L -H "X-API-Key: $API_KEY" \
   "https://txt.qingyi01.org/api/download?url=https://m.qimao.com/shuku/222767/&start=10" \
   -o book.txt
+
+# 只下载第 10 章到第 20 章（含两端）
+curl -L -H "X-API-Key: $API_KEY" \
+  "https://txt.qingyi01.org/api/download?url=https://m.qimao.com/shuku/222767/&start=10&end=20" \
+  -o book.txt
 ```
 
 错误响应为 JSON：
@@ -68,9 +75,9 @@ curl -L -H "X-API-Key: $API_KEY" \
 | HTTP | 含义 |
 |---|---|
 | 401 | 缺少或错误的 API Key |
-| 400 | 缺少或无效的 `url`，或 `start` 不是从 1 开始的整数 |
+| 400 | 缺少或无效的 `url`；`start` 或 `end` 不是从 1 开始的整数；或 `end` 小于 `start` |
 | 404 | 找不到书籍或目录为空 |
-| 416 | `start` 超过最后一章 |
+| 416 | `start` 或 `end` 超过最后一章，响应中带 `total` |
 | 502 | 上游抓取失败，或本次请求未能完成所请求的全部章节 |
 
 下载会复用现有书源识别和章节抓取，并且只允许已知书源域名。服务端会按批抓取所请求的完整区间；超过单次调用适合直接抓取的长度时，会改用 Durable Object 队列在服务端组装。如果仍无法完成全部章节，接口返回明确错误，不会静默截断后当作成功文件返回。超长书籍可能需要较长时间，请让客户端保持连接。
@@ -82,7 +89,7 @@ curl -L -H "X-API-Key: $API_KEY" \
 | 路径 | 说明 |
 |---|---|
 | `/` | 未登录时为 API Key 输入页；登录后跳转到 `/download` |
-| `/download` | 粘贴小说链接、可选起始章节并下载 TXT |
+| `/download` | 粘贴小说链接、可选起始/结束章节并下载 TXT |
 | `/read` | 原有在线阅读页，含榜单 |
 | `/docs` | 简要接口说明 |
 | `/logout` | 清除登录 Cookie |

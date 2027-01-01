@@ -27,7 +27,7 @@
 |---|---|
 | `GET /` | 未登录时仅显示 API Key 输入页 |
 | `GET /download` | 下载页（需 API Key） |
-| `GET /api/download?url=&start=` | 按小说链接下载 TXT；省略 `start` 则从第 1 章下载到末章 |
+| `GET /api/download?url=&start=&end=` | 按小说链接下载 TXT；省略 `start` 则从第 1 章开始，省略 `end` 则下载到末章 |
 | `GET /api/export?book_id=&format=&start=&count=` | 导出 txt / html / epub |
 | `GET /api/export/zip?book_id=&format=&start=&count=` | 分批打包 zip |
 | `GET /api/update?book_id=` | 更新检查（对比 KV 记录） |

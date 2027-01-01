@@ -63,7 +63,7 @@
 | `GET /download` | 下载页 | API Key |
 | `GET /read` | MD3 在线阅读页 | API Key |
 | `GET /docs` | 简要接口说明 | API Key |
-| `GET /api/download?url=&start=` | 按链接下载 TXT；省略 `start` 则下载全书 | API Key |
+| `GET /api/download?url=&start=&end=` | 按链接下载 TXT；省略 `start` 则从第 1 章开始，省略 `end` 则下载到最后一章 | API Key |
 | 其他 `/api/*` | 阅读页内部接口，不对外部文档开放 | API Key |
 
 ## 部署

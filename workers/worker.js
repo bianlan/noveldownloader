@@ -8118,12 +8118,14 @@ button{margin-top:18px;padding:12px 18px;border:0;border-radius:10px;background:
 </style></head><body><main>
 <nav><a href="/download">下载</a><a href="/read">在线阅读</a><a href="/docs">接口说明</a><a href="/logout">退出</a></nav>
 <h1>小说下载</h1>
-<p>粘贴番茄、七猫或刺猬猫的书籍链接。起始章节可留空，留空则从第 1 章下载到最后一章。</p>
+<p>粘贴番茄、七猫或刺猬猫的书籍链接。起始章节省略或留空时默认为第 1 章；结束章节省略或留空时下载到最后一章。两者都填写时，只下载从起始章到结束章的闭区间。</p>
 <form method="get" action="/api/download">
 <label for="url">小说链接</label>
 <input id="url" name="url" type="url" required placeholder="https://fanqienovel.com/page/...">
-<label for="start">起始章节（可选，从 1 开始）</label>
-<input id="start" name="start" type="number" min="1" step="1" placeholder="留空则下载全书">
+<label for="start">起始章节（可选，从 1 开始，留空默认为 1）</label>
+<input id="start" name="start" type="number" min="1" step="1" placeholder="留空则从第 1 章开始">
+<label for="end">结束章节（可选，从 1 开始，含本章；留空则到最后一章）</label>
+<input id="end" name="end" type="number" min="1" step="1" placeholder="留空则下载到最后一章">
 <button type="submit">下载 TXT</button>
 </form>
 </main></body></html>`;
@@ -8149,8 +8151,8 @@ h1{margin:0 0 8px}h2{margin-top:22px;font-size:18px}p,li{line-height:1.6;color:#
 <li>登录成功后的 HttpOnly Cookie</li>
 </ul>
 <h2>下载</h2>
-<pre>GET /api/download?url=&lt;小说链接&gt;&amp;start=&lt;可选起始章节&gt;</pre>
-<p><code>start</code> 从 1 开始。省略或留空则从第 1 章下载到末章。成功时返回 <code>text/plain</code> 附件。</p>
+<pre>GET /api/download?url=&lt;小说链接&gt;&amp;start=&lt;可选起始章节&gt;&amp;end=&lt;可选结束章节&gt;</pre>
+<p><code>start</code> 与 <code>end</code> 均从 1 开始，区间两端都包含。<code>start</code> 省略或留空时默认为 1。<code>end</code> 省略或留空时下载到最后一章。成功时返回 <code>text/plain</code> 附件。</p>
 <h2>页面</h2>
 <ul>
 <li><code>/download</code> 下载页</li>
@@ -8306,6 +8308,18 @@ async function hDownload(env, request, url) {
     if (!Number.isFinite(start) || start < 1) return json({ code: 400, message: "invalid start" }, 400);
   }
 
+  const endRaw = url.searchParams.get("end");
+  let end = null;
+  if (endRaw != null && String(endRaw).trim() !== "") {
+    const trimmed = String(endRaw).trim();
+    if (!/^[0-9]+$/.test(trimmed)) return json({ code: 400, message: "invalid end" }, 400);
+    end = parseInt(trimmed, 10);
+    if (!Number.isFinite(end) || end < 1) return json({ code: 400, message: "invalid end" }, 400);
+  }
+  if (end != null && end < start) {
+    return json({ code: 400, message: "end must be greater than or equal to start" }, 400);
+  }
+
   const source = sourceFromUrl(novelUrl);
   const bookId = await parseBookId(novelUrl);
   if (!bookId) return json({ code: 404, message: "book not found" }, 404);
@@ -8324,8 +8338,9 @@ async function hDownload(env, request, url) {
   const bookName = (dj.data && dj.data.book_name) || bookId;
   if (!lists.length) return json({ code: 404, message: "book not found" }, 404);
   if (start > lists.length) return json({ code: 416, message: "start beyond last chapter", total: lists.length }, 416);
+  if (end != null && end > lists.length) return json({ code: 416, message: "end beyond last chapter", total: lists.length }, 416);
 
-  const slice = lists.slice(start - 1);
+  const slice = end == null ? lists.slice(start - 1) : lists.slice(start - 1, end);
   if (request.method === "HEAD") {
     return new Response(null, {
       status: 200,
